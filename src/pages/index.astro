@@ -1,0 +1,920 @@
+---
+// Bilimsel Hesap Makinesi — Apple-like UI
+---
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Apple tarzı bilimsel hesap makinesi" />
+  <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+  <meta http-equiv="X-Frame-Options" content="DENY" />
+  <meta http-equiv="Referrer-Policy" content="no-referrer" />
+  <title>Hesap Makinesi</title>
+
+  <style>
+    :root {
+      --bg:         #000000;
+      --btn-num:    #333333;
+      --btn-func:   #a5a5a5;
+      --btn-op:     #ff9f0a;
+      --btn-sci:    #1c1c1e;
+      --btn-sci-op: #2c2c2e;
+      --text:       #ffffff;
+      --text-dim:   rgba(255,255,255,0.45);
+      --text-op:    #ff9f0a;
+      --error:      #ff453a;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+              "Helvetica Neue", Arial, sans-serif;
+      --gap: 12px;
+      --radius: 50%;
+    }
+
+    *, *::before, *::after {
+      margin: 0; padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      height: 100%;
+      overflow-y: auto;
+    }
+
+    body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      overscroll-behavior: none;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* ─── Wrapper ─── */
+    .calc-wrap {
+      width: 100%;
+      max-width: 420px;
+      padding: 0 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* ─── Mode Toggle ─── */
+    .mode-toggle {
+      display: flex;
+      background: #1c1c1e;
+      border-radius: 10px;
+      padding: 3px;
+      flex-shrink: 0;
+    }
+
+    .mode-btn {
+      flex: 1;
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      padding: 8px 0;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: var(--font);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .mode-btn.active {
+      background: #3a3a3c;
+      color: var(--text);
+    }
+
+    /* ─── Display ─── */
+    .display {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      padding: 0 6px 4px;
+      min-height: 100px;
+      justify-content: flex-end;
+      cursor: default;
+      user-select: none;
+    }
+
+    .history-line {
+      color: var(--text-dim);
+      font-size: 18px;
+      font-weight: 300;
+      height: 26px;
+      line-height: 26px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      flex-shrink: 0;
+    }
+
+    .main-value {
+      font-weight: 200;
+      line-height: 1;
+      letter-spacing: -1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      transition: font-size 0.08s ease, color 0.15s;
+      font-size: 80px;
+    }
+    .main-value.sz-lg  { font-size: 64px; }
+    .main-value.sz-md  { font-size: 48px; }
+    .main-value.sz-sm  { font-size: 36px; }
+    .main-value.sz-xs  { font-size: 26px; }
+    .main-value.is-err { color: var(--error); font-size: 26px; }
+
+    /* ─── Angle + Memory indicators ─── */
+    .status-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+    .status-bar.visible { display: flex; }
+    .status-tag {
+      background: #2c2c2e;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .status-tag.active { color: var(--text-op); }
+
+    /* ─── Scientific Panel ─── */
+    .sci-panel {
+      display: none;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .sci-panel.visible { display: grid; }
+
+    /* ─── Memory Row ─── */
+    .mem-row {
+      display: none;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .mem-row.visible { display: grid; }
+
+    /* ─── Basic Grid ─── */
+    .basic-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: var(--gap);
+    }
+
+    /* ─── Button Base ─── */
+    .btn {
+      border: none;
+      cursor: pointer;
+      font-family: var(--font);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      user-select: none;
+      -webkit-user-select: none;
+      position: relative;
+      overflow: hidden;
+      transition: filter 0.1s, transform 0.08s;
+    }
+
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: white;
+      opacity: 0;
+      border-radius: inherit;
+      transition: opacity 0.15s;
+    }
+
+    .btn:active::after { opacity: 0.12; }
+    .btn:active { transform: scale(0.93); }
+
+    /* Basic buttons — circular */
+    .basic-grid .btn {
+      aspect-ratio: 1;
+      border-radius: var(--radius);
+      font-size: 30px;
+    }
+
+    .btn-num  { background: var(--btn-num);  color: var(--text); }
+    .btn-func { background: var(--btn-func); color: #000; }
+    .btn-op   { background: var(--btn-op);   color: var(--text); }
+    .btn-op.is-active {
+      background: var(--text);
+      color: var(--btn-op);
+    }
+
+    /* Zero button — oval pill (overrides .basic-grid .btn's circle styles) */
+    .basic-grid .btn-zero {
+      grid-column: span 2;
+      border-radius: 50px;
+      aspect-ratio: auto;
+      justify-content: flex-start;
+      padding-left: clamp(20px, 6%, 32px);
+    }
+
+    /* Scientific buttons */
+    .sci-panel .btn,
+    .mem-row .btn {
+      border-radius: 8px;
+      height: 44px;
+      font-size: 13px;
+      font-weight: 400;
+      background: var(--btn-sci);
+      color: var(--text);
+      letter-spacing: -0.2px;
+    }
+    .sci-panel .btn-sci-op {
+      background: var(--btn-sci-op);
+      color: var(--text-op);
+    }
+    .sci-panel .btn-2nd.is-active {
+      background: var(--btn-op);
+      color: var(--text);
+    }
+
+    /* Memory buttons */
+    .mem-row .btn {
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+    .mem-row .btn.has-value { color: var(--text-op); }
+
+    /* ─── Responsive ─── */
+    @media (min-width: 480px) {
+      .calc-wrap { padding: 0 20px 32px; }
+      .basic-grid { gap: 14px; }
+      .basic-grid .btn { font-size: 34px; }
+      .btn-zero { font-size: 34px; }
+      .main-value { font-size: 90px; }
+    }
+
+    @media (max-height: 700px) {
+      .display { min-height: 80px; }
+      .main-value { font-size: 64px; }
+      .basic-grid { gap: 10px; }
+    }
+
+    /* Landscape on small phone */
+    @media (max-height: 420px) and (orientation: landscape) {
+      .display { min-height: 56px; }
+      .main-value { font-size: 44px; }
+      .main-value.sz-lg { font-size: 36px; }
+      .main-value.sz-md { font-size: 28px; }
+      .basic-grid { gap: 7px; }
+      .basic-grid .btn { font-size: 22px; }
+      .btn-zero { font-size: 22px; }
+      .history-line { font-size: 14px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="calc-wrap" id="calc-wrap">
+
+    <!-- Display -->
+    <div class="display" aria-live="polite" aria-atomic="true">
+      <div class="history-line" id="history"></div>
+      <div class="main-value"   id="main-value">0</div>
+    </div>
+
+    <!-- Mode Toggle — display altında, her zaman görünür -->
+    <div class="mode-toggle" role="tablist" aria-label="Hesap makinesi modu">
+      <button class="mode-btn active" id="btn-mode-basic"       role="tab" aria-selected="true">Temel</button>
+      <button class="mode-btn"        id="btn-mode-scientific"  role="tab" aria-selected="false">Bilimsel</button>
+    </div>
+
+    <!-- Status bar (angle mode + memory) -->
+    <div class="status-bar" id="status-bar">
+      <div>
+        <button class="status-tag" id="tag-angle" title="Açı modunu değiştir">RAD</button>
+      </div>
+      <div id="tag-mem" class="status-tag" style="opacity:0">M</div>
+    </div>
+
+    <!-- Scientific Panel -->
+    <div class="sci-panel" id="sci-panel" role="group" aria-label="Bilimsel fonksiyonlar">
+      <!-- Row 1 -->
+      <button class="btn btn-2nd"     data-action="toggle2nd"  title="İkincil fonksiyonlar">(2nd)</button>
+      <button class="btn"             data-action="func" data-fn="x²"   id="lbl-x2">x²</button>
+      <button class="btn"             data-action="func" data-fn="x³"   id="lbl-x3">x³</button>
+      <button class="btn btn-sci-op"  data-action="binop" data-op="xʸ">xʸ</button>
+      <button class="btn"             data-action="func" data-fn="eˣ"   id="lbl-ex">eˣ</button>
+      <!-- Row 2 -->
+      <button class="btn"             data-action="func" data-fn="10ˣ"  id="lbl-10x">10ˣ</button>
+      <button class="btn"             data-action="func" data-fn="√x"   id="lbl-sqrt">√x</button>
+      <button class="btn"             data-action="func" data-fn="∛x">∛x</button>
+      <button class="btn btn-sci-op"  data-action="binop" data-op="ʸ√x">ʸ√x</button>
+      <button class="btn"             data-action="func" data-fn="ln">ln</button>
+      <!-- Row 3 -->
+      <button class="btn"             data-action="func" data-fn="log">log₁₀</button>
+      <button class="btn"             data-action="func" data-fn="sin"  id="lbl-sin">sin</button>
+      <button class="btn"             data-action="func" data-fn="cos"  id="lbl-cos">cos</button>
+      <button class="btn"             data-action="func" data-fn="tan"  id="lbl-tan">tan</button>
+      <button class="btn"             data-action="func" data-fn="1/x">¹/x</button>
+      <!-- Row 4 -->
+      <button class="btn"             data-action="func" data-fn="x!">x!</button>
+      <button class="btn"             data-action="func" data-fn="sinh" id="lbl-sinh">sinh</button>
+      <button class="btn"             data-action="func" data-fn="cosh" id="lbl-cosh">cosh</button>
+      <button class="btn"             data-action="func" data-fn="tanh" id="lbl-tanh">tanh</button>
+      <button class="btn"             data-action="func" data-fn="π">π</button>
+      <!-- Row 5 -->
+      <button class="btn btn-sci-op"  data-action="binop" data-op="EE">EE</button>
+      <button class="btn"             data-action="func" data-fn="e">e</button>
+      <button class="btn"             data-action="func" data-fn="+/-">+/-</button>
+      <button class="btn"             data-action="func" data-fn="Rand">Rand</button>
+      <button class="btn"             data-action="func" data-fn="%">%</button>
+    </div>
+
+    <!-- Memory Row -->
+    <div class="mem-row" id="mem-row" role="group" aria-label="Bellek">
+      <button class="btn" data-action="mc">mc</button>
+      <button class="btn" data-action="m+">m+</button>
+      <button class="btn" data-action="m-">m−</button>
+      <button class="btn" id="btn-mr" data-action="mr">mr</button>
+      <button class="btn" data-action="ms">ms</button>
+    </div>
+
+    <!-- Basic Grid -->
+    <div class="basic-grid" role="group" aria-label="Temel tuşlar">
+      <!-- Row 1 -->
+      <button class="btn btn-func" id="btn-ac"  data-action="clear">AC</button>
+      <button class="btn btn-func"               data-action="func" data-fn="+/-">+/-</button>
+      <button class="btn btn-func"               data-action="func" data-fn="%">%</button>
+      <button class="btn btn-op"   id="op-div"   data-action="op" data-op="÷">÷</button>
+      <!-- Row 2 -->
+      <button class="btn btn-num"  data-action="digit" data-val="7">7</button>
+      <button class="btn btn-num"  data-action="digit" data-val="8">8</button>
+      <button class="btn btn-num"  data-action="digit" data-val="9">9</button>
+      <button class="btn btn-op"   id="op-mul"   data-action="op" data-op="×">×</button>
+      <!-- Row 3 -->
+      <button class="btn btn-num"  data-action="digit" data-val="4">4</button>
+      <button class="btn btn-num"  data-action="digit" data-val="5">5</button>
+      <button class="btn btn-num"  data-action="digit" data-val="6">6</button>
+      <button class="btn btn-op"   id="op-sub"   data-action="op" data-op="−">−</button>
+      <!-- Row 4 -->
+      <button class="btn btn-num"  data-action="digit" data-val="1">1</button>
+      <button class="btn btn-num"  data-action="digit" data-val="2">2</button>
+      <button class="btn btn-num"  data-action="digit" data-val="3">3</button>
+      <button class="btn btn-op"   id="op-add"   data-action="op" data-op="+">+</button>
+      <!-- Row 5 -->
+      <button class="btn btn-num btn-zero" data-action="digit" data-val="0">0</button>
+      <button class="btn btn-num"          data-action="decimal">.</button>
+      <button class="btn btn-op"           data-action="equals">=</button>
+    </div>
+
+  </div><!-- /.calc-wrap -->
+
+  <script>
+    // ─────────────────────────────────────────
+    //  STATE
+    // ─────────────────────────────────────────
+    const s = {
+      raw:           '0',      // display string (no commas)
+      prev:          null,     // first operand (number | null)
+      pendingOp:     null,     // pending binary operator string
+      shouldReset:   false,    // next digit replaces display
+      isError:       false,
+      memory:        0,
+      memHasVal:     false,
+      angleMode:     'rad',    // 'rad' | 'deg'
+      isSecond:      false,    // 2nd function toggle
+      repeatOp:      null,     // for repeat-equals
+      repeatVal:     null,
+    };
+
+    // ─────────────────────────────────────────
+    //  DISPLAY
+    // ─────────────────────────────────────────
+    const elVal  = document.getElementById('main-value');
+    const elHist = document.getElementById('history');
+
+    function render() {
+      const el = elVal;
+      el.className = 'main-value';
+
+      if (s.isError) {
+        el.classList.add('is-err');
+        el.textContent = s.raw;
+      } else {
+        const formatted = withCommas(s.raw);
+        el.textContent  = formatted;
+        const len = formatted.length;
+        if      (len > 16) el.classList.add('sz-xs');
+        else if (len > 12) el.classList.add('sz-sm');
+        else if (len > 9)  el.classList.add('sz-md');
+        else if (len > 6)  el.classList.add('sz-lg');
+      }
+
+      // AC vs C
+      const acBtn = document.getElementById('btn-ac');
+      acBtn.textContent = (s.raw !== '0' || s.prev !== null) ? 'C' : 'AC';
+
+      // Operator highlight
+      ['op-div','op-mul','op-sub','op-add'].forEach(id => {
+        document.getElementById(id)?.classList.remove('is-active');
+      });
+      const opMap = { '÷':'op-div', '×':'op-mul', '−':'op-sub', '+':'op-add' };
+      if (s.pendingOp && s.shouldReset && opMap[s.pendingOp]) {
+        document.getElementById(opMap[s.pendingOp])?.classList.add('is-active');
+      }
+    }
+
+    function setHist(text) { elHist.textContent = text ?? ''; }
+
+    function withCommas(str) {
+      if (!str || str.includes('e') || str.includes('E')) return str ?? '';
+      const neg = str.startsWith('-');
+      const abs = neg ? str.slice(1) : str;
+      const [int, dec] = abs.split('.');
+      const intFmt = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      const result = dec !== undefined ? `${intFmt}.${dec}` : intFmt;
+      return neg ? `-${result}` : result;
+    }
+
+    function numVal() {
+      return parseFloat(s.raw);
+    }
+
+    // ─────────────────────────────────────────
+    //  ERROR
+    // ─────────────────────────────────────────
+    function setError(msg) {
+      s.raw         = msg;
+      s.isError     = true;
+      s.prev        = null;
+      s.pendingOp   = null;
+      s.shouldReset = true;
+      s.repeatOp    = null;
+      s.repeatVal   = null;
+      setHist('');
+      render();
+    }
+
+    // ─────────────────────────────────────────
+    //  FORMAT RESULT
+    // ─────────────────────────────────────────
+    function fmtNum(v) {
+      if (isNaN(v))      return null;  // signals error
+      if (!isFinite(v))  return null;
+
+      // Very large or very small → scientific notation
+      if (Math.abs(v) >= 1e15 || (v !== 0 && Math.abs(v) < 1e-10)) {
+        return v.toExponential(8).replace(/\.?0+e/, 'e');
+      }
+
+      // Round to 12 sig figs to strip floating-point noise (0.1+0.2 → 0.3)
+      const rounded = parseFloat(v.toPrecision(12));
+
+      // Remove trailing zeros after decimal point
+      let str = rounded.toString();
+      return str;
+    }
+
+    // ─────────────────────────────────────────
+    //  DIGIT INPUT
+    // ─────────────────────────────────────────
+    function inputDigit(d) {
+      if (s.isError) clearAll();
+
+      const maxLen = 10;
+      if (s.shouldReset) {
+        s.raw = (d === '0') ? '0' : d;
+        s.shouldReset = false;
+      } else {
+        if (s.raw === '0' && d !== '0') {
+          s.raw = d;
+        } else if (s.raw === '-0') {
+          s.raw = '-' + d;
+        } else {
+          const digits = s.raw.replace('-','').replace('.','').length;
+          if (digits >= maxLen) return;
+          s.raw += d;
+        }
+      }
+      render();
+    }
+
+    function inputDecimal() {
+      if (s.isError) clearAll();
+      if (s.shouldReset) { s.raw = '0.'; s.shouldReset = false; render(); return; }
+      if (!s.raw.includes('.')) { s.raw += '.'; render(); }
+    }
+
+    // ─────────────────────────────────────────
+    //  BINARY OPERATORS
+    // ─────────────────────────────────────────
+    function handleOp(op) {
+      if (s.isError) return;
+      const cur = numVal();
+
+      if (s.pendingOp && !s.shouldReset) {
+        const result = compute(s.prev, cur, s.pendingOp);
+        if (result === null) return;
+        const str = fmtNum(result);
+        if (str === null) { setError('Taşma'); return; }
+        s.raw  = str;
+        s.prev = result;
+      } else {
+        s.prev = cur;
+      }
+
+      s.pendingOp   = op;
+      s.shouldReset = true;
+      s.repeatOp    = null;
+      s.repeatVal   = null;
+      setHist(`${withCommas(s.raw)} ${op}`);
+      render();
+    }
+
+    function equals() {
+      if (s.isError) return;
+      const cur = numVal();
+      let first, second, op;
+
+      if (s.pendingOp) {
+        first  = s.prev;
+        second = cur;
+        op     = s.pendingOp;
+        s.repeatOp  = op;
+        s.repeatVal = second;
+      } else if (s.repeatOp) {
+        first  = cur;
+        second = s.repeatVal;
+        op     = s.repeatOp;
+      } else {
+        return;
+      }
+
+      const result = compute(first, second, op);
+      if (result === null) return;
+      const str = fmtNum(result);
+      if (str === null) { setError('Taşma'); return; }
+
+      setHist(`${withCommas(fmtNum(first) ?? '')} ${op} ${withCommas(fmtNum(second) ?? '')} =`);
+      s.raw         = str;
+      s.prev        = result;
+      s.pendingOp   = null;
+      s.shouldReset = true;
+      render();
+    }
+
+    function compute(a, b, op) {
+      let r;
+      switch (op) {
+        case '+':   r = a + b; break;
+        case '−':   r = a - b; break;
+        case '×':   r = a * b; break;
+        case '÷':
+          if (b === 0) { setError('Sıfıra bölünemez'); return null; }
+          r = a / b; break;
+        case 'xʸ':  r = Math.pow(a, b); break;
+        case 'ʸ√x':
+          if (b === 0) { setError('Tanımsız'); return null; }
+          r = Math.pow(a, 1 / b); break;
+        case 'EE':  r = a * Math.pow(10, b); break;
+        default:    return b;
+      }
+      if (!isFinite(r) || isNaN(r)) { setError('Taşma'); return null; }
+      return r;
+    }
+
+    // ─────────────────────────────────────────
+    //  BINARY SCIENTIFIC (needs 2nd operand)
+    // ─────────────────────────────────────────
+    function handleBinOp(op) {
+      if (s.isError) return;
+      s.prev = numVal();
+      s.pendingOp   = op;
+      s.shouldReset = true;
+      setHist(`${withCommas(s.raw)} ${op}`);
+      render();
+    }
+
+    // ─────────────────────────────────────────
+    //  UNARY / SCIENTIFIC FUNCTIONS
+    // ─────────────────────────────────────────
+    function applyFunc(fn) {
+      if (s.isError) { clearAll(); return; }
+      const v    = numVal();
+      const rad  = s.angleMode === 'rad';
+      const toR  = (d) => d * Math.PI / 180;
+      const toD  = (r) => r * 180 / Math.PI;
+      const sec  = s.isSecond;
+      let result, label = fn;
+
+      try {
+        switch (fn) {
+          // ── Trig ──────────────────────
+          case 'sin':
+            if (sec) {
+              if (Math.abs(v) > 1) { setError('Tanımsız'); return; }
+              result = rad ? Math.asin(v) : toD(Math.asin(v)); label = 'sin⁻¹';
+            } else {
+              result = rad ? Math.sin(v) : Math.sin(toR(v));
+            }
+            break;
+          case 'cos':
+            if (sec) {
+              if (Math.abs(v) > 1) { setError('Tanımsız'); return; }
+              result = rad ? Math.acos(v) : toD(Math.acos(v)); label = 'cos⁻¹';
+            } else {
+              result = rad ? Math.cos(v) : Math.cos(toR(v));
+            }
+            break;
+          case 'tan':
+            if (sec) {
+              result = rad ? Math.atan(v) : toD(Math.atan(v)); label = 'tan⁻¹';
+            } else {
+              if (!rad) {
+                const norm = ((v % 180) + 180) % 180;
+                if (Math.abs(norm - 90) < 1e-9) { setError('Tanımsız'); return; }
+              }
+              result = rad ? Math.tan(v) : Math.tan(toR(v));
+            }
+            break;
+          // ── Hyperbolic ────────────────
+          case 'sinh':
+            result = sec ? (label='sinh⁻¹', Math.asinh(v)) : Math.sinh(v); break;
+          case 'cosh':
+            if (sec) {
+              if (v < 1) { setError('Tanımsız'); return; }
+              result = Math.acosh(v); label = 'cosh⁻¹';
+            } else { result = Math.cosh(v); }
+            break;
+          case 'tanh':
+            if (sec) {
+              if (Math.abs(v) >= 1) { setError('Tanımsız'); return; }
+              result = Math.atanh(v); label = 'tanh⁻¹';
+            } else { result = Math.tanh(v); }
+            break;
+          // ── Powers ────────────────────
+          case 'x²':
+            result = Math.pow(v, 2); break;
+          case 'x³':
+            result = Math.pow(v, 3); break;
+          case '√x':
+            if (v < 0) { setError('Tanımsız'); return; }
+            result = Math.sqrt(v); break;
+          case '∛x':
+            result = Math.cbrt(v); break;
+          case 'eˣ':
+            if (sec) {
+              if (v <= 0) { setError('Tanımsız'); return; }
+              result = Math.log(v); label = 'ln';
+            } else { result = Math.exp(v); }
+            break;
+          case '10ˣ':
+            if (sec) {
+              if (v <= 0) { setError('Tanımsız'); return; }
+              result = Math.log10(v); label = 'log₁₀';
+            } else { result = Math.pow(10, v); }
+            break;
+          // ── Log ───────────────────────
+          case 'ln':
+            if (v <= 0) { setError('Tanımsız'); return; }
+            result = Math.log(v); break;
+          case 'log':
+            if (v <= 0) { setError('Tanımsız'); return; }
+            result = Math.log10(v); break;
+          // ── Other ─────────────────────
+          case '1/x':
+            if (v === 0) { setError('Sıfıra bölünemez'); return; }
+            result = 1 / v; break;
+          case 'x!':
+            if (v < 0 || !Number.isInteger(v)) { setError('Tanımsız'); return; }
+            if (v > 170) { setError('Taşma'); return; }
+            result = factorial(v); break;
+          case '+/-':
+            s.raw = s.raw.startsWith('-') ? s.raw.slice(1) : '-' + s.raw;
+            render(); return;
+          case '%':
+            if (s.prev !== null && s.pendingOp && (s.pendingOp === '+' || s.pendingOp === '−')) {
+              result = s.prev * v / 100;
+            } else {
+              result = v / 100;
+            }
+            break;
+          case 'π':  result = Math.PI; break;
+          case 'e':  result = Math.E;  break;
+          case 'Rand': result = Math.random(); break;
+          default: return;
+        }
+      } catch {
+        setError('Hata'); return;
+      }
+
+      if (result === undefined || result === null) { setError('Hata'); return; }
+      if (!isFinite(result) || isNaN(result)) { setError('Taşma'); return; }
+
+      const str = fmtNum(result);
+      if (str === null) { setError('Taşma'); return; }
+
+      setHist(`${label}(${withCommas(s.raw)}) =`);
+      s.raw         = str;
+      s.prev        = null;
+      s.pendingOp   = null;
+      s.shouldReset = true;
+
+      if (s.isSecond) toggle2nd();
+      render();
+    }
+
+    function factorial(n) {
+      let r = 1;
+      for (let i = 2; i <= n; i++) {
+        r *= i;
+        if (!isFinite(r)) return Infinity;
+      }
+      return r;
+    }
+
+    // ─────────────────────────────────────────
+    //  CLEAR
+    // ─────────────────────────────────────────
+    function clearAll() {
+      s.raw         = '0';
+      s.prev        = null;
+      s.pendingOp   = null;
+      s.shouldReset = false;
+      s.isError     = false;
+      s.repeatOp    = null;
+      s.repeatVal   = null;
+      setHist('');
+      render();
+    }
+
+    function backspace() {
+      if (s.isError || s.shouldReset) { clearAll(); return; }
+      if (s.raw.length <= 1 || (s.raw.length === 2 && s.raw.startsWith('-'))) {
+        s.raw = '0';
+      } else {
+        s.raw = s.raw.slice(0, -1);
+        if (s.raw === '-') s.raw = '0';
+      }
+      render();
+    }
+
+    // ─────────────────────────────────────────
+    //  MEMORY
+    // ─────────────────────────────────────────
+    function mc()  { s.memory = 0; s.memHasVal = false; updateMemIndicator(); }
+    function mAdd(){ const v = numVal(); if (!isNaN(v)) { s.memory += v; s.memHasVal = true; } updateMemIndicator(); }
+    function mSub(){ const v = numVal(); if (!isNaN(v)) { s.memory -= v; s.memHasVal = true; } updateMemIndicator(); }
+    function mr()  {
+      if (!s.memHasVal) return;
+      const str = fmtNum(s.memory);
+      if (str) { s.raw = str; s.shouldReset = true; render(); }
+    }
+    function ms()  { s.memory = numVal(); s.memHasVal = true; updateMemIndicator(); }
+
+    function updateMemIndicator() {
+      const tag = document.getElementById('tag-mem');
+      tag.style.opacity = s.memHasVal ? '1' : '0';
+      tag.classList.toggle('active', s.memHasVal);
+      document.getElementById('btn-mr')?.classList.toggle('has-value', s.memHasVal);
+    }
+
+    // ─────────────────────────────────────────
+    //  MODE
+    // ─────────────────────────────────────────
+    function setMode(mode) {
+      const sci = mode === 'scientific';
+      document.getElementById('sci-panel').classList.toggle('visible', sci);
+      document.getElementById('mem-row').classList.toggle('visible', sci);
+      document.getElementById('status-bar').classList.toggle('visible', sci);
+      document.getElementById('btn-mode-basic').classList.toggle('active', !sci);
+      document.getElementById('btn-mode-scientific').classList.toggle('active', sci);
+      document.getElementById('btn-mode-basic').setAttribute('aria-selected', String(!sci));
+      document.getElementById('btn-mode-scientific').setAttribute('aria-selected', String(sci));
+    }
+
+    // ─────────────────────────────────────────
+    //  ANGLE TOGGLE
+    // ─────────────────────────────────────────
+    function toggleAngle() {
+      s.angleMode = s.angleMode === 'rad' ? 'deg' : 'rad';
+      const label = s.angleMode === 'rad' ? 'RAD' : 'DEG';
+      document.getElementById('tag-angle').textContent = label;
+    }
+
+    // ─────────────────────────────────────────
+    //  2ND FUNCTION TOGGLE
+    // ─────────────────────────────────────────
+    const secondLabels = {
+      'lbl-sin':  ['sin',  'sin⁻¹'],
+      'lbl-cos':  ['cos',  'cos⁻¹'],
+      'lbl-tan':  ['tan',  'tan⁻¹'],
+      'lbl-sinh': ['sinh', 'sinh⁻¹'],
+      'lbl-cosh': ['cosh', 'cosh⁻¹'],
+      'lbl-tanh': ['tanh', 'tanh⁻¹'],
+      'lbl-ex':   ['eˣ',   'ln'],
+      'lbl-10x':  ['10ˣ',  'log₁₀'],
+      'lbl-x2':   ['x²',   'x²'],
+      'lbl-x3':   ['x³',   'x³'],
+      'lbl-sqrt': ['√x',   '√x'],
+    };
+
+    function toggle2nd() {
+      s.isSecond = !s.isSecond;
+      const btn2nd = document.querySelector('[data-action="toggle2nd"]');
+      btn2nd?.classList.toggle('is-active', s.isSecond);
+      for (const [id, [normal, second]] of Object.entries(secondLabels)) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = s.isSecond ? second : normal;
+      }
+    }
+
+    // ─────────────────────────────────────────
+    //  EVENT DELEGATION
+    // ─────────────────────────────────────────
+    document.getElementById('calc-wrap').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+
+      const action = btn.dataset.action;
+      switch (action) {
+        case 'digit':   inputDigit(btn.dataset.val);  break;
+        case 'decimal': inputDecimal();               break;
+        case 'op':      handleOp(btn.dataset.op);     break;
+        case 'binop':   handleBinOp(btn.dataset.op);  break;
+        case 'equals':  equals();                     break;
+        case 'clear':   clearAll();                   break;
+        case 'func':    applyFunc(btn.dataset.fn);    break;
+        case 'toggle2nd': toggle2nd();                break;
+        case 'mc':      mc();                         break;
+        case 'm+':      mAdd();                       break;
+        case 'm-':      mSub();                       break;
+        case 'mr':      mr();                         break;
+        case 'ms':      ms();                         break;
+      }
+    });
+
+    document.getElementById('btn-mode-basic').addEventListener('click', () => setMode('basic'));
+    document.getElementById('btn-mode-scientific').addEventListener('click', () => setMode('scientific'));
+    document.getElementById('tag-angle').addEventListener('click', toggleAngle);
+
+    // Swipe left on display → backspace
+    let touchStartX = 0;
+    const display = document.querySelector('.display');
+    display.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
+    display.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      if (dx < -40) backspace();
+    }, { passive: true });
+
+    // ─────────────────────────────────────────
+    //  KEYBOARD
+    // ─────────────────────────────────────────
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      switch (e.key) {
+        case '0': case '1': case '2': case '3': case '4':
+        case '5': case '6': case '7': case '8': case '9':
+          inputDigit(e.key); break;
+        case '.': case ',': inputDecimal(); break;
+        case '+': handleOp('+'); break;
+        case '-': handleOp('−'); break;
+        case '*': handleOp('×'); break;
+        case '/': e.preventDefault(); handleOp('÷'); break;
+        case 'Enter': case '=': equals(); break;
+        case 'Escape': clearAll(); break;
+        case 'Backspace': backspace(); break;
+        case '%': applyFunc('%'); break;
+        case 's': applyFunc('sin'); break;
+        case 'c': applyFunc('cos'); break;
+        case 't': applyFunc('tan'); break;
+        case 'l': applyFunc('ln'); break;
+        case 'q': applyFunc('√x'); break;
+        case 'p': applyFunc('π'); break;
+      }
+    });
+
+    // ─────────────────────────────────────────
+    //  INIT
+    // ─────────────────────────────────────────
+    render();
+  </script>
+</body>
+</html>
